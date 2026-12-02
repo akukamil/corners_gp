@@ -2820,7 +2820,7 @@ bot_game = {
 		//инициируем доску в зависимости от рейтинга
 		g_board = brd_func.get_def_brd()
 
-		this.temp=[2,1,0,0][this.level]
+		this.temp=[2.5,1,0,0][this.level]
 
 		game.state='bot'
 								
@@ -2984,10 +2984,11 @@ bot_game = {
 		if(fin2num>8&&this.check_fin_moves(brd_funcU.brdToU(g_board))){
 			console.log('FIN MOVES!!!')
 			return	
-		} 
+		} 		
 		
+		const kTop=[1,3,5,5][this.level]
 		const brdU=brd_funcU.brdToU(g_board)
-		const childs=await this.getChildsMM({brdValueProvider:this.vNet,childsGenerator:this.pNet,brd:brdU,checkersToMove:2,round:game.round,depth:3,kTop:5})			
+		const childs=await this.getChildsMM({brdValueProvider:this.vNet,childsGenerator:this.pNet,brd:brdU,checkersToMove:2,round:game.round,depth:3,kTop})			
 		const move=sample(childs,'val',this.temp)		
 		
 		console.log(childs[0].val)
@@ -4165,7 +4166,7 @@ game = {
 		brd_func.applyMoveStr(moveStr,g_board)
 				
 		if (this.opponent===bot_game)
-			botGameHist.push(brd_func.brd_to_str(g_board))	
+			botGameHist.push(moveStr)	
 				
 		online_game.process_my_move(moveStr)
 
@@ -4249,7 +4250,7 @@ game = {
 		brd_func.applyMoveStr(moveStr,g_board)
 
 		if (this.opponent===bot_game)
-			botGameHist.push(brd_func.brd_to_str(g_board))		
+			botGameHist.push(moveStr)		
 
 		//сообщаем в онлайн игру о ходе
 		online_game.onReceiveMove(moveStr,data.t);
@@ -4940,127 +4941,6 @@ keep_alive = function() {
 
 minimax_solver = {
 
-	bad_1:[[-4,-4,0,8,25,41,61,85],[-2,-2,2,10,27,43,63,87],[4,4,8,16,33,49,69,93],[19,19,23,31,43,59,79,103],[33,33,37,45,57,73,93,117],[51,51,55,63,75,91,111,135],[73,73,77,85,97,113,133,157],[99,99,103,111,123,139,159,183]],
-
-	make_weights_board2(moves) {
-
-		let r_num = Math.random()*0.8 + 0.2;
-		let p=moves/60+0.5;
-		for (let y=0;y<8;y++) {
-			for (let x=0;x<8;x++) {
-				this.bad_1[y][x]=r_num * Math.pow(x*x+y*y,p)+ (1 - r_num ) * Math.pow((1-x)*(1-x)+y*y,p);
-			}
-		}
-
-		if (moves>37) {
-
-			for (let y=5;y<8;y++) {
-				for (let x=4;x<8;x++) {
-					this.bad_1[y][x]=9999;
-				}
-			}
-
-		}
-
-	},
-
-	board_val(boardU, moves) {
-
-		let val_1=0;
-		let val_2=0;
-
-
-		for (let y=0;y<8;y++) {
-			for (let x=0;x<8;x++) {
-
-				if (boardU[y*8+x]===1)
-					val_1-=this.bad_1[y][x];
-
-				if (boardU[y*8+x]===2)
-					val_2-=this.bad_1[7-y][7-x];
-			}
-		}
-
-		//вычисляем блокированных 2 и добавляем как бонус к 1 dxdy положительный
-		for (let y=0;y<3;y++) {
-			for (let x=0;x<4;x++) {
-				if (boardU[y*8+x]===2) {
-					for (let p=0;p<this.patterns.length;p++) {
-
-						let pattern_ok=1;
-						for (let r=0;r<this.patterns[p].length;r++) {
-							let dy=this.patterns[p][r][0];
-							let dx=this.patterns[p][r][1];
-							let ch=this.patterns[p][r][2];
-
-							if (boardU[(y+dy)*8+x+dx]!==ch) {
-								pattern_ok=0;
-								break;
-							}
-
-						}
-						val_1+=pattern_ok*1000;
-					}
-				}
-			}
-		}
-
-		//вычисляем блокированных 1 и добавляем как бонус к 2 dxdy отрицательный
-		for (let y=5;y<8;y++) {
-			for (let x=4;x<8;x++) {
-				if (boardU[y*8+x]===1) {
-					for (let p=0;p<this.patterns.length;p++) {
-
-						let pattern_ok=1;
-						for (let r=0;r<this.patterns[p].length;r++) {
-							let dy=-this.patterns[p][r][0];
-							let dx=-this.patterns[p][r][1];
-							let ch=3-this.patterns[p][r][2];
-
-							if (boardU[(y+dy)*8+x+dx]!==ch) {
-								pattern_ok=0;
-								break;
-							}
-
-						}
-						val_2+=pattern_ok*1000;
-					}
-				}
-			}
-		}
-
-		//проверяем не закончилась ли игра
-		if (moves>=30) {
-
-			if (brd_funcU.any1home(boardU)===1)
-				val_2=999999;
-
-			if (brd_funcU.any2home(boardU)===1)
-				val_1=999999;
-		}
-
-		return val_1-val_2;
-	},
-
-	how_bad_board_2(brdU) {
-
-		let bad_val_1=[0,999];
-
-		for (let y=0;y<8;y++) {
-			for (let x=0;x<8;x++) {
-				if (brdU[y*8+x]===2) {
-
-					const cy=7-y;
-					const cx=7-x;
-					const v=this.bad_1[cy][cx];
-					bad_val_1[0]+=v;
-				}
-			}
-		}
-
-		return bad_val_1;
-	},
-
 	download(content, fileName, contentType) {
 		let a = document.createElement("a");
 		let file = new Blob([content], {type: contentType});
@@ -5088,8 +4968,7 @@ minimax_solver = {
 		
 		const tb=[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,1,1,1,1],[0,0,0,0,1,1,1,1],[0,0,0,0,1,1,1,1]]
 		const tbUint8=brd_funcU.brdToU(tb)
-		
-		
+				
 		fin_brds.push(this.checkers1toStr(brd_funcU.brdToU(tb)))	
 		
 		//1 move to finish
@@ -5107,8 +4986,8 @@ minimax_solver = {
 				if (!fin_brds.includes(s))
 					fin_brds.push(s)			
 			}
-		}	
-		
+		}			
+				
 		//decode string to y x
 		const finBrds2=[]
 		for (const rec of fin_brds){
@@ -5120,72 +4999,14 @@ minimax_solver = {
 				const y=Math.floor(ind/8);
 				const x=ind%8;
 				checkersPos.push(y,x)				
-				
 			}
 
 			finBrds2.push(checkersPos)
 		}
-		
-
-		
+				
 		this.download(JSON.stringify(finBrds2),"comb","text/plain");
 
 	},
-
-	minimax_3_single(brdU, moves) {
-
-		this.make_weights_board2(moves);
-
-		//this.update_weights_board();
-		let m_data=''
-		let min_bad=999999
-		let min_moves_to_win=9999
-
-		let childs0=brd_funcU.getChilds(brdU,2,0);
-		for (let c0=0;c0<childs0.length;c0++) {
-			let ret=this.how_bad_board_2(childs0[c0].brd);
-			let moves_to_win=ret[1]+1;
-			let val=ret[0];
-
-			if (val===-999999 && min_moves_to_win>moves_to_win) {
-				min_moves_to_win=moves_to_win;
-				m_data=brd_funcU.moveToStr(childs0[c0])
-			}
-
-			let childs1=brd_funcU.getChilds(childs0[c0].brd,2,0);
-			for (let c1=0;c1<childs1.length;c1++) {
-				let ret=this.how_bad_board_2(childs1[c1].brd);
-				let moves_to_win=ret[1]+2;
-				let val=ret[0];
-
-				if (val===-999999 && min_moves_to_win>moves_to_win) {
-					min_moves_to_win=moves_to_win;
-					m_data=brd_funcU.moveToStr(childs0[c0])
-				}
-
-				let childs2=brd_funcU.getChilds(childs1[c1].brd,2,0);
-				for (let c2=0;c2<childs2.length;c2++) {
-					let ret=this.how_bad_board_2(childs2[c2].brd);
-					let moves_to_win=ret[1]+3;
-					let val=ret[0];
-
-					if (val===-999999 && min_moves_to_win>moves_to_win) {
-						min_depth=3;
-						m_data=brd_funcU.moveToStr(childs0[c0])
-					}
-
-					if (val<min_bad && min_moves_to_win>moves_to_win) {
-						min_bad=val;
-						min_depth=3;
-						m_data=brd_funcU.moveToStr(childs0[c0])
-					}
-				}
-			}
-		}
-
-		//короткая версия
-		return m_data
-	}
 
 }
 
