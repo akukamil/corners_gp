@@ -1155,7 +1155,7 @@ const anim3={
 			let ind=0;
 			for (const param in inp_params) {
 
-				const s=inp_params[param][0];
+				const s=inp_params[param][0]??obj[param];
 				let f=inp_params[param][1];
 				const d=f-s;
 
@@ -4110,6 +4110,7 @@ game = {
 		objects.opp_card_rating.text=player_data.rating
 		objects.opp_avatar_frame.texture=assets.avatar_frame
 		objects.opp_avatar.texture=players_cache[opp_data.uid].texture
+		opp_data.name=player_data.name
 		anim3.add(objects.opp_card_cont, {x:[800, objects.opp_card_cont.sx, 'linear'],alpha: [0, 1, 'linear']}, true, 0.5)
 
 
