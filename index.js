@@ -542,7 +542,7 @@ class chat_record_class extends PIXI.Container {
 
 			if (msg_bcg_width>300){
 				this.msg_tm.anchor.set(1,0);
-				this.msg_tm.y=this.avatar.y+52;
+				this.msg_tm.y=this.avatar.y+55;
 				this.msg_tm.x=msg_bcg_width+55;
 			}else{
 				this.msg_tm.anchor.set(0,0);
@@ -729,6 +729,204 @@ class trnm_precard_class extends PIXI.Container{
 	}
 
 
+}
+
+class gChatMsgClass extends PIXI.Container {
+
+	constructor() {
+
+		super();
+		this.text=new PIXI.BitmapText('', {fontName: 'bahnschrift48s',fontSize: 21,align: 'left',lineSpacing:42})
+		this.text.maxWidth=500
+		this.text.tint=0xFFFF00
+
+		this.name_text=new PIXI.BitmapText('', {fontName: 'bahnschrift48s',fontSize: 21,align: 'left'})
+		this.name_text.tint=0xFFFFFF
+		this.tm=0
+
+		this.addChild(this.text,this.name_text)
+	}
+
+	set(params){		
+		
+		let sender_name = params.name || 'Неизв.'
+		if (sender_name.length > 10) sender_name = sender_name.substring(0, 10)
+						
+		this.text.tint=params.textTint
+		this.text.text=sender_name+': '+params.text
+		
+		this.name_text.tint=params.nameTint
+		this.name_text.text=sender_name+':'
+
+	}
+}
+
+gChat={
+
+	chatOut:1,
+	chatIn:1,
+	curBottomY:0,
+	
+	init(){
+		
+		this.chatOut=1
+		this.chatIn=1
+		this.curBottomY=0
+		objects.gChatWriteBtn.alpha=1
+		objects.gChatTurnOffBtn.alpha=1
+		objects.gChatMsgsCont.y=objects.gChatMsgsCont.sy
+		objects.gChatMsgs.forEach(m=>m.visible=false)
+		
+	},
+	
+	activate(){
+		
+		anim3.add(objects.gChatCont,{y:[450, objects.gChatCont.sy,'linear']},true,0.1);
+		
+	},
+	
+	async writeBtnDown(){
+				
+		if (anim3.any_on()){
+			sound.play('locked')
+			return
+		}
+		
+		if (my_data.blocked){
+			this.serviceMsg('Вы не можете писать в чат, так как вы находитесь в черном списке');			
+			sound.play('locked');
+			return;				
+		}
+				
+		if (!this.chatOut){
+			this.serviceMsg('Соперник отключил чат');			
+			sound.play('locked');
+			return;				
+		}	
+				
+		sound.play('click')
+				
+		anim3.add(objects.gChatWriteBtn,{scale_xy:[0.666, 0.6,'ease2back']},true,0.1);
+				
+		const msg=await keyboard.read();
+		if (msg){
+			fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,tm:Date.now(),chat:msg});
+			this.outMsg(msg)			
+		};	
+		
+	},
+	
+	processChatMsg(msg){
+				
+		sound.play('chatMsg')
+		this.incMsg(msg)
+		
+		//notification
+		if (!objects.gChatCont.visible) objects.gChatNewMsg.visible=true
+			
+	},
+	
+	noChatCommand(){	
+	
+		this.chatOut=0;
+		this.serviceMsg('Соперник отключил чат!')
+		objects.gChatWriteBtn.alpha=0.3;
+
+		//notification
+		if (!objects.gChatCont.visible) objects.gChatNewMsg.visible=true
+
+	},
+	
+	turnOffInc(){
+		
+		if (!this.chatIn) return
+
+		if (my_data.blocked){
+			gChat.serviceMsg('Эта опция недоступна, так как вы находитесь в черном списке')		
+			sound.play('locked')
+			return
+		}
+		
+		
+		this.chatIn=0		
+		objects.gChatTurnOffBtn.alpha=0.3
+		fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,noChat:1,tm:Date.now()});
+		gChat.serviceMsg('Вы отключили чат!')
+	},
+	
+	incMsg(text){
+		
+		this.addMsg({name:opp_data.name,text,nameTint:0xFFFF00,textTint:0xC2F1C8})
+		
+	},
+	
+	outMsg(text){
+		
+		sound.play('chatMsg')
+		this.addMsg({name:my_data.name,text,nameTint:0xFFFF00,textTint:0xFFFFFF})
+		
+	},
+	
+	serviceMsg(text){
+		
+		sound.play('chatMsg')
+		this.addMsg({name:'Admin: ',text,nameTint:0xffff99,textTint:0x99ff99})
+		
+	},
+			
+	closeBtnDown(){
+		
+		if (anim3.any_on()){
+			sound.play('locked')
+			return
+		}
+		sound.play('close')
+		this.close()
+		
+	},
+	
+	async close(){
+		
+		
+		anim3.add(objects.gChatCont,{y:[, 450,'linear']},false,0.1);
+		
+	},
+	
+	getMsgHolder() {
+				
+		const freeMessage = objects.gChatMsgs.find(m => !m.visible);
+		if (freeMessage) return freeMessage;
+		
+		let oldestMsg={tm:Infinity}
+		
+		for (const msg of objects.gChatMsgs)			
+			if (msg.tm<oldestMsg.tm)
+				oldestMsg=msg
+		return oldestMsg
+
+	},
+	
+	addMsg(params={name:'',text:'',nameTint:0xffffff,textTint:0xffffff}){		
+		
+		//take old or invisible message
+		const numOfVisMsgs=objects.gChatMsgs.filter(m=>m.visible).length
+		const msgHolder=this.getMsgHolder()
+				
+		msgHolder.set(params)
+		msgHolder.visible=true
+		msgHolder.tm=Date.now()
+		msgHolder.y=this.curBottomY
+			
+		this.curBottomY+=(msgHolder.height+5)		
+		
+		const overflow=objects.gChatMsgsCont.y+this.curBottomY-240
+		if (overflow>0){
+			const tarY=objects.gChatMsgsCont.y-overflow
+			anim3.add(objects.gChatMsgsCont,{y:[, tarY,'linear']}, true, 0.1);			
+		}	
+	}
+	
+	
 }
 
 async function saveGameHist(data){
@@ -2185,8 +2383,6 @@ online_game = {
 	time_for_move:0,
 	timer_id : 0,
 	prv_tick_time:0,
-	chat_incoming:1,
-	chat_active:1,
 	NO_RATING_GAME:0,
 	no_rating_msg_timer:0,
 	last_opps:[],
@@ -2235,6 +2431,10 @@ online_game = {
 		if (params.trnm&&params.round===0)
 			fbs.ref('trnm/events').push({confPlay:my_data.uid});
 
+		//game chat
+		gChat.init()
+		objects.gChatNewMsg.visible=false
+
 
 		//счетчик времени
 		this.prv_tick_time=tm
@@ -2270,12 +2470,6 @@ online_game = {
 		const lose_rating = this.calc_new_rating(my_data.rating, LOSE)
 		if (lose_rating >100 && lose_rating<9999)
 			fbs.ref('players/'+my_data.uid+'/rating').set(lose_rating)
-
-		//возможность чата
-		this.chat_out=1
-		this.chat_in=1
-		objects.no_chat_button.alpha=1
-		objects.send_message_button.alpha=my_data.blocked?0.3:1
 
 		//устанавливаем локальный и удаленный статус
 		set_state({state:'p'})
@@ -2370,30 +2564,19 @@ online_game = {
 		this.timer_id = setTimeout(function(){online_game.timer_tick()}, 1000);
 	},
 
-	async send_message() {
-
-		if (!this.chat_out){
+	chatBtnDown(){
+				
+		if (objects.gChatCont.visible){
 			sound.play('locked');
-			return;
+			return;				
 		}
-
-		if (my_data.blocked){
-			pmsg.add({t:'Вы не можете писать в чат, так как вы находитесь в черном списке'});
-			sound.play('locked');
-			return;
-		}
-
-		if (my_data.games<200){
-			pmsg.add({t:'Чтобы писать в чат нужно сыграть 200 онлайн игр'});
-			sound.play('locked');
-			return;
-		}
-
-
-		sound.play('click');
-		const msg=await keyboard.read();
-
-		if (msg) fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,message:'CHAT',tm:Date.now(),data:msg});
+		
+		sound.play('click')
+		anim3.add(objects.gChatBtn,{scale_xy:[0.666, 0.6,'ease2back']},true,0.1);
+		
+		objects.gChatNewMsg.visible=false
+		gChat.activate()
+		
 	},
 
 	async draw_down(){
@@ -2444,28 +2627,6 @@ online_game = {
 
 		objects.timer_cont.x = my_turn === 1 ? 30 : 630;
 
-	},
-
-	disable_chat(){
-		if (!this.chat_in) return;
-		this.chat_in=0;
-		objects.no_chat_button.alpha=0.3;
-		fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:'NOCHAT',tm:Date.now()});
-		pmsg.add({t:['Вы отключили чат','Chat disabled'][LANG]});
-	},
-
-	chat(data) {
-		if (!this.chat_in) return;
-		pmsg.add({t:data,timeout:10000,snd:'online_message'});
-
-		//my_log.add({name:my_data.name,opp_name:opp_data.name,game_id,connected,tm:Date.now(),info:'in_chat',chat:data})
-	},
-
-	nochat(){
-
-		this.chat_out=0;
-		objects.send_message_button.alpha=0.3;
-		pmsg.add({t:['Соперник отключил чат','Chat disabled'][LANG]});
 	},
 
 	showThinkingTime(my,opp){
@@ -2904,7 +3065,7 @@ bot_game = {
 		//if nn still loading
 		if (objects.nnLoadingCont.visible){
 			delete some_process.nn_loading
-			anim3.add(objects.nnLoadingCont, {y: [ objects.nnLoadingCont.y,-180, 'linear']}, false, 0.25);
+			anim3.add(objects.nnLoadingCont, {y: [ objects.nnLoadingCont.y,450, 'linear']}, false, 0.25);
 		}
 				
 		await big_msg.show({t1:result_info, t2:')))',t3:'',fb:this.level===2,crystals:crystalsCollected})
@@ -5101,13 +5262,13 @@ function process_new_message(msg) {
 			if (msg.message==='DRAWNO')
 				pmsg.add({t:['Соперник отказался от ничьи','The opponent refused to draw'][LANG]});
 
-			//получение сообщение с ходом игорка
-			if (msg.message==='CHAT')
-				online_game.chat(msg.data);
-
-			//соперник отключил чат
-			if (msg.message==='NOCHAT')
-				online_game.nochat();
+			//новая версия нужно удалить старое
+			if (msg.noChat)
+				gChat.noChatCommand();
+			
+			//новая версия нужно убрать старое
+			if (msg.chat)
+				gChat.processChatMsg(msg.chat);
 
 
 		}
@@ -6683,7 +6844,7 @@ pref={
 		}
 
 		if (my_data.blocked){
-			this.add_info('Функция недоступна, так как вы находитесь в черном списке');
+			this.send_info('Функция недоступна, так как вы находитесь в черном списке');
 			return;
 		}
 
@@ -8967,7 +9128,6 @@ main_loader={
 		loader.add('locked',git_src+'sounds/locked.mp3');
 		loader.add('clock',git_src+'sounds/clock.mp3');
 		loader.add('keypress',git_src+'sounds/keypress.mp3');
-		loader.add('online_message',git_src+'sounds/online_message.mp3');
 		loader.add('inst_msg',git_src+'sounds/inst_msg.mp3');
 		loader.add('beep',git_src+'sounds/beep.mp3');
 		loader.add('mini_dialog',git_src+'sounds/mini_dialog.mp3');
@@ -8977,6 +9137,7 @@ main_loader={
 		loader.add('trnm_event',git_src+'sounds/trnm_event.mp3');
 		loader.add('free_energy',git_src+'sounds/free_energy.mp3');
 		loader.add('noenergy',git_src+'sounds/noenergy.mp3');
+		loader.add('chatMsg',git_src+'sounds/chatMsg.mp3');
 
 
 		//loader.add('cards_design_pack', git_src+'res/RUS/cards_designs/cards_design_pack.png');
