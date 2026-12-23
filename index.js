@@ -2719,6 +2719,20 @@ online_game = {
 		return 0
 	},
 
+	stickersBtnDown(){
+		
+		if (anim3.any_on()||objects.stickers_cont.visible||objects.big_msg_cont.visible || state!=="p"){
+			sound.play('locked');
+			return;				
+		}	
+		
+		sound.play('click')
+		anim3.add(objects.stickersBtn,{scale_xy:[0.666, 0.6,'ease2back']},true,0.1);
+		
+		stickers.show_panel()
+		
+	},
+
 	count_in_arr(arr,elem){
 
 		let count = 0;
@@ -3131,6 +3145,7 @@ bot_game = {
 			
 		//this.makeVNetMove(this.temp)
 		this.make_nn_move2()
+		//this.makePNetMove()
 
 	},
 
@@ -3212,10 +3227,12 @@ bot_game = {
 	async makePNetMove(){
 		
 		//провряем конечные ходы
-		if(game.round>40&&this.check_fin_moves(brd_funcU.brdToU(g_board))){
+		const fin2num=brd_func.countBottomRight(g_board,2)
+		
+		if(fin2num>8&&this.check_fin_moves(brd_funcU.brdToU(g_board))){
 			console.log('FIN MOVES!!!')
 			return	
-		} 
+		} 	
 		
 		const brdU=brd_funcU.brdToU(g_board)
 		const validMoves=await this.pNet.getValidMoves(brdU,2,game.round)
@@ -5242,7 +5259,11 @@ function process_new_message(msg) {
 			//получение стикера
 			if (msg.message==='MSG')
 				stickers.receive(msg.data);
-
+			
+			//получение стикера (новая версия, старую надо удалить)
+			if (msg.sticker)
+				stickers.receive(msg.sticker);
+			
 			//получение сообщение с сдаче
 			if (msg.message==='END')
 				game.stop('opp_giveup');
@@ -8389,7 +8410,8 @@ tut={
 }
 
 stickers = {
-
+	
+	version:1,
 	page:0,
 	hide_send_sticker:0,
 	promise_resolve_send :0,
@@ -8412,22 +8434,6 @@ stickers = {
 
 	show_panel() {
 
-
-		if (anim3.any_on()===true) {
-			sound.play('locked');
-			return
-		};
-
-
-		if (objects.stickers_cont.ready===false)
-			return;
-		sound.play('click');
-
-
-		//ничего не делаем если панель еще не готова
-		if (objects.stickers_cont.ready===false || objects.stickers_cont.visible===true || state!=="p")
-			return;
-
 		//анимационное появление панели стикеров
 		anim3.add(objects.stickers_cont, {y: [450, objects.stickers_cont.sy, 'easeOutBack']}, true, 0.25);
 
@@ -8435,13 +8441,8 @@ stickers = {
 
 	hide_panel() {
 
-		sound.play('close');
-
-		if (objects.stickers_cont.ready===false)
-			return;
-
-		//анимационное появление панели стикеров
-		anim3.add(objects.stickers_cont, {y: [objects.stickers_cont.sy, 450, 'easeInBack']}, false, 0.25);
+		sound.play('close')
+		anim3.add(objects.stickers_cont, {y: [objects.stickers_cont.sy, 450, 'easeInBack']}, false, 0.25)
 
 	},
 
@@ -8459,7 +8460,7 @@ stickers = {
 			objects.sticker_icon[i].texture=assets['sticker_texture_'+(this.page*9+i)]
 	},
 
-	bcg_down(e){
+	bcgDown(e){
 
 		if (anim3.any_on()){
 			sound.play('locked')
@@ -8476,7 +8477,6 @@ stickers = {
 					objects.stickers_btn_hl.x=command.x-10-objects.stickers_cont.x;
 					objects.stickers_btn_hl.y=command.y-10-objects.stickers_cont.y;
 					anim3.add(objects.stickers_btn_hl, {alpha: [1, 0, 'linear']}, false, 0.5, false);
-
 				}
 
 				command.f()
@@ -8486,62 +8486,33 @@ stickers = {
 
 	},
 
-	async send(id) {
-
-
-		//удаляем если идет ожидание
-		if (this.hide_send_sticker)
-			clearTimeout(this.hide_send_sticker)
-
-		const sticket_id=id+this.page*9
-
-		//показываем какой стикер мы отправили
-		objects.sent_sticker_area.texture=assets['sticker_texture_'+sticket_id];
-		anim3.add(objects.sent_sticker_area, {alpha: [0, 0.5, 'linear']}, true, 0.5, false);
-
-		this.hide_send_sticker=setTimeout(()=>{
-			anim3.add(objects.sent_sticker_area, {alpha: [0.5, 0, 'linear']}, false, 0.5, false)
-			this.hide_send_sticker=0
-		},3000)
-
-
-		if (!opp_data?.uid){
-			return
-		}
-
-		if (this.promise_resolve_send!==0)
-			this.promise_resolve_send("forced");
-
-		this.hide_panel();
-
-		fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:"MSG",tm:Date.now(),data:sticket_id});
-
+	send(id) {
+		this.showSticker(id)
+		this.hide_panel()
+		fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,sticker:id,tm:Date.now(),data:id})
 	},
-
-	async receive(id) {
-
-
-		if (this.promise_resolve_recive!==0)
-			this.promise_resolve_recive("forced");
+	
+	receive(id) {
+		this.showSticker(id)
+	},
+	
+	async showSticker(id){
+		
+		this.version++
+		const version=this.version
 
 		//воспроизводим соответствующий звук
-		sound.play('receive_sticker');
+		sound.play('receive_sticker')
 
-		objects.rec_sticker_area.texture=assets['sticker_texture_'+id];
+		objects.stickerBlock.texture=assets['sticker_texture_'+id]
 
-		await anim3.add(objects.rec_sticker_area,{x:[-150, objects.rec_sticker_area.sx,'easeOutBack']}, true, 0.5,false);
+		await anim3.add(objects.stickerBlock,{x:[-150, objects.stickerBlock.sx,'easeOutBack']}, true, 0.3)
+		if (version!==this.version) return
 
-		let res = await new Promise((resolve, reject) => {
-				stickers.promise_resolve_recive = resolve;
-				setTimeout(resolve, 2000)
-			}
-		);
-
-		if (res === "forced")
-			return;
-
-		anim3.add(objects.rec_sticker_area,{x:[objects.rec_sticker_area.sx, -150,'easeInBack']}, false, 0.5,false);
-
+		await new Promise(r => {setTimeout(r, 3000)})
+		if (version!==this.version)	return
+		
+		anim3.add(objects.stickerBlock,{x:[objects.stickerBlock.sx, -150,'easeInBack']}, false, 0.3);
 	}
 
 }
