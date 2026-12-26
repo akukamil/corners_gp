@@ -8131,8 +8131,8 @@ lobby={
 		sound.play('click');
 		
 		//подсветка
-		objects.lobby_btn_hl.x=objects.lobby_trnm_btn.x;
-		objects.lobby_btn_hl.y=objects.lobby_trnm_btn.y;
+		objects.lobby_btn_hl.x=objects.lobbyBgBtn.x;
+		objects.lobby_btn_hl.y=objects.lobbyBgBtn.y;
 		anim3.add(objects.lobby_btn_hl, {alpha: [0, 1, 'ease3peaks']}, false, 0.25, false);
 		
 
